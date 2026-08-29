@@ -1,15 +1,41 @@
 {
   "name": "smart-event-backend",
   "version": "1.0.0",
-  "description": "Smart Event Management Platform - REST & Real-time Backend API",
+  "description": "EventX — Secure Event Management Platform API",
   "main": "src/app.js",
   "scripts": {
     "dev": "nodemon src/app.js",
     "start": "node src/app.js",
     "prisma:generate": "prisma generate",
     "prisma:push": "prisma db push",
+    "prisma:migrate": "prisma migrate dev",
     "seed": "node prisma/seed.js",
-    "test": "jest --detectOpenHandles --forceExit"
+    "test": "jest --detectOpenHandles --forceExit",
+    "test:unit": "jest tests/unit.test.js --detectOpenHandles --forceExit --verbose",
+    "test:integration": "jest tests/integration.test.js --detectOpenHandles --forceExit --verbose",
+    "test:security": "jest tests/security_and_operations.test.js --detectOpenHandles --forceExit --verbose",
+    "test:e2e": "jest tests/e2e.test.js --detectOpenHandles --forceExit --verbose",
+    "test:coverage": "jest --detectOpenHandles --forceExit --coverage"
+  },
+  "jest": {
+    "testEnvironment": "node",
+    "testTimeout": 30000,
+    "coverageThreshold": {
+      "global": {
+        "branches": 60,
+        "functions": 70,
+        "lines": 70,
+        "statements": 70
+      }
+    },
+    "coveragePathIgnorePatterns": [
+      "/node_modules/",
+      "/prisma/"
+    ],
+    "collectCoverageFrom": [
+      "src/**/*.js",
+      "!src/utils/prismaClient.js"
+    ]
   },
   "dependencies": {
     "@prisma/client": "^5.14.0",

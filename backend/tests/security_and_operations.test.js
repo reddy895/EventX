@@ -134,7 +134,7 @@ describe('EVENTX — Production Security & Operations Test Suite', () => {
         .get('/api/auth/users')
         .set('Authorization', `Bearer ${adminToken}`);
       expect(res.statusCode).toBe(200);
-      expect(Array.isArray(res.body)).toBe(true);
+      expect(Array.isArray(res.body.users || res.body)).toBe(true);
     });
 
     it('Blocks ORGANIZER from user role management (403 Forbidden)', async () => {

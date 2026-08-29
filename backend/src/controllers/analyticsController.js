@@ -1,28 +1,23 @@
 const prisma = require('../utils/prismaClient');
+const { calculateAttendanceRate, calculateJudgingProgress } = require('../utils/businessLogic');
+const logger = require('../utils/logger');
 
-// @desc Get comprehensive live analytics for an event
-// @route GET /api/analytics/event/:eventId
+// ─── GET /api/analytics/event/:eventId ───────────────────────────────────────
 exports.getEventAnalytics = async (req, res) => {
   try {
     const { eventId } = req.params;
 
+    // ── Use aggregate counts rather than fetching full records ─────────────
     const event = await prisma.event.findUnique({
       where: { id: eventId },
-      include: {
-        registrations: {
-          include: {
-            user: { select: { id: true, name: true, email: true, skills: true } },
-          },
-        },
-        teams: {
-          include: {
-            members: true,
-            submissions: {
-              include: { scores: true },
-            },
-          },
-        },
-        announcements: true,
+      select: {
+        id: true,
+        name: true,
+        capacity: true,
+        startDate: true,
+        endDate: true,
+        status: true,
+        category: true,
       },
     });
 
@@ -30,128 +25,182 @@ exports.getEventAnalytics = async (req, res) => {
       return res.status(404).json({ message: 'Event not found' });
     }
 
-    // 1. Attendance Metrics
-    const totalRegistrations = event.registrations.length;
-    const checkedInCount = event.registrations.filter((r) => r.checkedIn).length;
-    const checkInRate = totalRegistrations > 0 ? Math.round((checkedInCount / totalRegistrations) * 100) : 0;
+    // Run all aggregate queries in parallel for performance
+    const [
+      totalRegistrations,
+      checkedInCount,
+      ticketBreakdown,
+      totalTeams,
+      activeSubmissionsCount,
+      scoreAggregate,
+      registrationsWithSkills,
+      submissionCategories,
+      hourlyCheckIns,
+    ] = await Promise.all([
+      // Total registrations
+      prisma.registration.count({ where: { eventId } }),
 
-    // Ticket distribution
-    const ticketBreakdown = {
-      EARLY_BIRD: event.registrations.filter((r) => r.ticketType === 'EARLY_BIRD').length,
-      REGULAR: event.registrations.filter((r) => r.ticketType === 'REGULAR').length,
-      VIP: event.registrations.filter((r) => r.ticketType === 'VIP').length,
-      SPONSOR: event.registrations.filter((r) => r.ticketType === 'SPONSOR').length,
-    };
+      // Checked-in count
+      prisma.registration.count({ where: { eventId, checkedIn: true } }),
 
-    // Check-in velocity / timeline (mock / aggregated hourly buckets)
-    const hourlyVelocity = [
-      { time: '08:00 AM', count: 12 },
-      { time: '09:00 AM', count: 48 },
-      { time: '10:00 AM', count: 95 },
-      { time: '11:00 AM', count: 64 },
-      { time: '12:00 PM', count: 32 },
-      { time: '01:00 PM', count: 18 },
-      { time: '02:00 PM', count: 25 },
-      { time: '03:00 PM', count: 14 },
-    ];
+      // Ticket type breakdown (use groupBy)
+      prisma.registration.groupBy({
+        by: ['ticketType'],
+        where: { eventId },
+        _count: { id: true },
+      }),
 
-    // 2. Team & Skill Metrics
-    const totalTeams = event.teams.length;
-    const activeSubmissions = event.teams.filter((t) => t.submissions.length > 0).length;
+      // Total teams
+      prisma.team.count({ where: { eventId } }),
 
-    // Aggregate skill demand & inventory
+      // Teams with at least one submission
+      prisma.team.count({
+        where: {
+          eventId,
+          submissions: { some: {} },
+        },
+      }),
+
+      // Score aggregate
+      prisma.score.aggregate({
+        where: { submission: { eventId } },
+        _avg: { total: true },
+        _count: { id: true },
+      }),
+
+      // Skills from registered users (only what we need)
+      prisma.registration.findMany({
+        where: { eventId },
+        select: { user: { select: { skills: true } } },
+        take: 500, // Cap to prevent over-fetch
+      }),
+
+      // Submission category distribution
+      prisma.submission.groupBy({
+        by: ['category'],
+        where: { eventId },
+        _count: { id: true },
+      }),
+
+      // Real hourly check-in velocity for today
+      prisma.registration.findMany({
+        where: {
+          eventId,
+          checkedIn: true,
+          checkedInAt: {
+            gte: new Date(new Date().setHours(0, 0, 0, 0)),
+          },
+        },
+        select: { checkedInAt: true },
+      }),
+    ]);
+
+    // ── Attendance Metrics ─────────────────────────────────────────────────
+    const checkInRate = calculateAttendanceRate(checkedInCount, totalRegistrations);
+
+    const ticketMap = { EARLY_BIRD: 0, REGULAR: 0, VIP: 0, SPONSOR: 0 };
+    ticketBreakdown.forEach((t) => {
+      ticketMap[t.ticketType] = t._count.id;
+    });
+
+    // Real hourly velocity buckets
+    const hourBuckets = {};
+    for (let h = 8; h <= 20; h++) {
+      const label = `${h.toString().padStart(2, '0')}:00`;
+      hourBuckets[label] = 0;
+    }
+    hourlyCheckIns.forEach((r) => {
+      if (r.checkedInAt) {
+        const hour = new Date(r.checkedInAt).getHours();
+        const label = `${hour.toString().padStart(2, '0')}:00`;
+        if (hourBuckets[label] !== undefined) {
+          hourBuckets[label]++;
+        }
+      }
+    });
+    const hourlyVelocity = Object.entries(hourBuckets).map(([time, count]) => ({ time, count }));
+
+    // ── Skill Inventory ────────────────────────────────────────────────────
     const skillCounts = {};
-    event.registrations.forEach((reg) => {
+    registrationsWithSkills.forEach(({ user }) => {
       try {
-        const skills = JSON.parse(reg.user.skills);
-        skills.forEach((s) => {
-          skillCounts[s] = (skillCounts[s] || 0) + 1;
-        });
-      } catch (e) {}
+        const skills = JSON.parse(user.skills || '[]');
+        if (Array.isArray(skills)) {
+          skills.forEach((s) => {
+            if (s && typeof s === 'string') {
+              skillCounts[s] = (skillCounts[s] || 0) + 1;
+            }
+          });
+        }
+      } catch { /* skip unparseable */ }
     });
 
     const topSkills = Object.entries(skillCounts)
       .map(([name, count]) => ({ name, count }))
       .sort((a, b) => b.count - a.count)
-      .slice(0, 8);
+      .slice(0, 10);
 
-    // 3. Category distribution
-    const categoryCounts = {};
-    event.teams.forEach((t) => {
-      t.submissions.forEach((s) => {
-        const cat = s.category || 'General';
-        categoryCounts[cat] = (categoryCounts[cat] || 0) + 1;
-      });
-    });
-
-    const categories = Object.entries(categoryCounts).map(([category, count]) => ({
-      category,
-      count,
+    // ── Category Distribution ──────────────────────────────────────────────
+    const categories = submissionCategories.map((c) => ({
+      category: c.category || 'General',
+      count: c._count.id,
     }));
 
-    // 4. Judging Metrics & Score Distribution
-    let totalScoreSum = 0;
-    let totalScoreCount = 0;
-    const scoresList = [];
-
-    event.teams.forEach((t) => {
-      t.submissions.forEach((s) => {
-        s.scores.forEach((sc) => {
-          totalScoreSum += sc.total;
-          totalScoreCount += 1;
-          scoresList.push(sc.total);
-        });
-      });
+    // ── Judging Metrics ────────────────────────────────────────────────────
+    const judgedTeams = await prisma.team.count({
+      where: {
+        eventId,
+        submissions: {
+          some: { scores: { some: {} } },
+        },
+      },
     });
-
-    const averageOverallScore = totalScoreCount > 0 ? Number((totalScoreSum / totalScoreCount).toFixed(1)) : 0;
+    const judgingProgress = calculateJudgingProgress(judgedTeams, activeSubmissionsCount);
 
     res.json({
       eventId: event.id,
       eventName: event.name,
       capacity: event.capacity,
+      status: event.status,
       attendance: {
         totalRegistrations,
         checkedInCount,
         pendingCheckIn: totalRegistrations - checkedInCount,
         checkInRate,
-        ticketBreakdown,
+        ticketBreakdown: ticketMap,
         hourlyVelocity,
       },
       teams: {
         totalTeams,
-        activeSubmissions,
-        submissionRate: totalTeams > 0 ? Math.round((activeSubmissions / totalTeams) * 100) : 0,
+        activeSubmissions: activeSubmissionsCount,
+        submissionRate:
+          totalTeams > 0 ? Math.round((activeSubmissionsCount / totalTeams) * 100) : 0,
         categories,
         topSkills,
       },
       judging: {
-        totalScoresSubmitted: totalScoreCount,
-        averageOverallScore,
+        totalScoresSubmitted: scoreAggregate._count.id,
+        averageOverallScore: scoreAggregate._avg.total
+          ? Number(scoreAggregate._avg.total.toFixed(1))
+          : 0,
+        judgingProgress,
       },
     });
   } catch (error) {
-    res.status(500).json({ message: 'Failed to fetch analytics', error: error.message });
+    logger.error('GET_ANALYTICS_ERROR', { eventId: req.params.eventId, message: error.message });
+    res.status(500).json({ message: 'Failed to fetch analytics' });
   }
 };
 
-// @desc Export attendee check-in and leaderboard data as CSV
-// @route GET /api/analytics/event/:eventId/export-csv
+// ─── GET /api/analytics/event/:eventId/export-csv ─────────────────────────────
 exports.exportEventDataCSV = async (req, res) => {
   try {
     const { eventId } = req.params;
-    const { type } = req.query; // 'attendees' or 'leaderboard'
+    const { type } = req.query;
 
     const event = await prisma.event.findUnique({
       where: { id: eventId },
-      include: {
-        registrations: {
-          include: { user: true },
-        },
-        submissions: {
-          include: { team: true, scores: true },
-        },
-      },
+      select: { id: true, name: true },
     });
 
     if (!event) {
@@ -159,49 +208,58 @@ exports.exportEventDataCSV = async (req, res) => {
     }
 
     if (type === 'attendees') {
-      const header = 'User ID,Name,Email,Ticket Type,Checked In,Checked In At,QR Pass Code\n';
-      const rows = event.registrations
+      const registrations = await prisma.registration.findMany({
+        where: { eventId },
+        include: { user: { select: { name: true, email: true } } },
+        orderBy: { createdAt: 'asc' },
+      });
+
+      const header = 'Name,Email,Ticket Type,Checked In,Checked In At,QR Pass Code\n';
+      const rows = registrations
         .map(
           (r) =>
-            `"${r.userId}","${r.user.name}","${r.user.email}","${r.ticketType}","${r.checkedIn}","${
+            `"${r.user.name}","${r.user.email}","${r.ticketType}","${r.checkedIn}","${
               r.checkedInAt ? r.checkedInAt.toISOString() : 'N/A'
             }","${r.qrCode}"`
         )
         .join('\n');
 
       res.setHeader('Content-Type', 'text/csv');
-      res.setHeader('Content-Disposition', `attachment; filename=attendees-${eventId}.csv`);
+      res.setHeader(
+        'Content-Disposition',
+        `attachment; filename="attendees-${eventId}.csv"`
+      );
       return res.send(header + rows);
     } else {
-      // Default: Leaderboard CSV
-      const header = 'Rank,Team Name,Project Title,Category,Average Score,Score Count,Project URL\n';
-      const ranked = event.submissions
-        .map((s) => {
-          const scoreCount = s.scores.length;
-          const avg = scoreCount > 0 ? (s.scores.reduce((a, b) => a + b.total, 0) / scoreCount).toFixed(2) : 0;
-          return {
-            team: s.team.name,
-            title: s.title,
-            category: s.category,
-            avg: Number(avg),
-            scoreCount,
-            url: s.projectUrl || '',
-          };
-        })
-        .sort((a, b) => b.avg - a.avg);
+      // Leaderboard CSV
+      const submissions = await prisma.submission.findMany({
+        where: { eventId },
+        include: {
+          team: { select: { name: true } },
+          scores: { select: { total: true } },
+        },
+      });
 
+      const { calculateLeaderboard } = require('../utils/businessLogic');
+      const ranked = calculateLeaderboard(submissions);
+
+      const header = 'Rank,Team Name,Project Title,Category,Average Score,Score Count,Project URL\n';
       const rows = ranked
         .map(
-          (r, idx) =>
-            `"${idx + 1}","${r.team}","${r.title}","${r.category}","${r.avg}","${r.scoreCount}","${r.url}"`
+          (r) =>
+            `"${r.rank}","${r.teamName}","${r.title}","${r.category}","${r.averageScore}","${r.scoreCount}","${r.projectUrl || ''}"`
         )
         .join('\n');
 
       res.setHeader('Content-Type', 'text/csv');
-      res.setHeader('Content-Disposition', `attachment; filename=leaderboard-${eventId}.csv`);
+      res.setHeader(
+        'Content-Disposition',
+        `attachment; filename="leaderboard-${eventId}.csv"`
+      );
       return res.send(header + rows);
     }
   } catch (error) {
-    res.status(500).json({ message: 'Failed to export CSV', error: error.message });
+    logger.error('EXPORT_CSV_ERROR', { eventId: req.params.eventId, message: error.message });
+    res.status(500).json({ message: 'Failed to export CSV' });
   }
 };

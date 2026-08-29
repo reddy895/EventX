@@ -21,6 +21,9 @@ model User {
   scores        Score[]
   createdAt     DateTime       @default(now())
   updatedAt     DateTime       @updatedAt
+
+  @@index([role])
+  @@index([email])
 }
 
 model Event {
@@ -40,6 +43,10 @@ model Event {
   teams         Team[]
   createdAt     DateTime       @default(now())
   updatedAt     DateTime       @updatedAt
+
+  @@index([status])
+  @@index([category])
+  @@index([startDate])
 }
 
 model Registration {
@@ -53,6 +60,11 @@ model Registration {
   checkedInAt DateTime?
   ticketType  String    @default("REGULAR") // EARLY_BIRD, REGULAR, VIP, SPONSOR
   createdAt   DateTime  @default(now())
+
+  @@unique([userId, eventId]) // Prevent duplicate registrations
+  @@index([eventId])
+  @@index([userId])
+  @@index([eventId, checkedIn])
 }
 
 model Team {
@@ -62,11 +74,13 @@ model Team {
   eventId     String
   event       Event        @relation(fields: [eventId], references: [id], onDelete: Cascade)
   maxMembers  Int          @default(4)
-  openRoles   String       @default("[]") // JSON array of desired roles (e.g. ["Frontend", "ML Engineer"])
+  openRoles   String       @default("[]") // JSON array of desired roles
   tags        String       @default("[]") // JSON array of tech tags
   members     TeamMember[]
   submissions Submission[]
   createdAt   DateTime     @default(now())
+
+  @@index([eventId])
 }
 
 model TeamMember {
@@ -77,6 +91,10 @@ model TeamMember {
   user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   role     String   @default("member") // leader, member
   joinedAt DateTime @default(now())
+
+  @@unique([teamId, userId]) // Each user can only be in a team once
+  @@index([teamId])
+  @@index([userId])
 }
 
 model Submission {
@@ -93,6 +111,10 @@ model Submission {
   category      String   @default("General")
   scores        Score[]
   createdAt     DateTime @default(now())
+
+  @@unique([teamId, eventId]) // One submission per team per event
+  @@index([eventId])
+  @@index([teamId])
 }
 
 model Score {
@@ -108,6 +130,12 @@ model Score {
   improvements String?
   isAnonymous  Boolean    @default(false)
   createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @default(now())
+
+  @@unique([submissionId, judgeId]) // One score per judge per submission
+  @@index([submissionId])
+  @@index([judgeId])
+  @@index([submissionId, judgeId])
 }
 
 model Announcement {
@@ -120,4 +148,7 @@ model Announcement {
   sender      String   @default("Event Organizer")
   scheduledAt DateTime @default(now())
   createdAt   DateTime @default(now())
+
+  @@index([eventId])
+  @@index([eventId, priority])
 }

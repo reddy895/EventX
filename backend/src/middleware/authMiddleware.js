@@ -1,6 +1,12 @@
 const jwt = require('jsonwebtoken');
 const prisma = require('../utils/prismaClient');
+const logger = require('../utils/logger');
 
+/**
+ * Authentication middleware.
+ * Validates Bearer JWT token, loads user from database.
+ * Attaches req.user with minimal necessary fields.
+ */
 const authMiddleware = async (req, res, next) => {
   try {
     const authHeader = req.headers.authorization;
@@ -9,8 +15,17 @@ const authMiddleware = async (req, res, next) => {
     }
 
     const token = authHeader.split(' ')[1];
-    const decoded = jwt.verify(token, process.env.JWT_SECRET || 'smart-event-jwt-super-secret-key-2026-promptx');
 
+    // JWT_SECRET is guaranteed to exist by app.js startup check
+    let decoded;
+    try {
+      decoded = jwt.verify(token, process.env.JWT_SECRET);
+    } catch (jwtErr) {
+      logger.security.tokenInvalid(jwtErr.message);
+      return res.status(401).json({ message: 'Invalid or expired authentication token' });
+    }
+
+    // Always verify user still exists in DB — never trust token alone
     const user = await prisma.user.findUnique({
       where: { id: decoded.id },
       select: {
@@ -18,20 +33,19 @@ const authMiddleware = async (req, res, next) => {
         email: true,
         name: true,
         role: true,
-        skills: true,
-        avatar: true,
-        bio: true,
       },
     });
 
     if (!user) {
-      return res.status(401).json({ message: 'User no longer exists' });
+      logger.security.tokenInvalid('User no longer exists');
+      return res.status(401).json({ message: 'User account not found or has been removed' });
     }
 
     req.user = user;
     next();
   } catch (error) {
-    return res.status(401).json({ message: 'Invalid or expired authentication token', error: error.message });
+    logger.error('AUTH_MIDDLEWARE_ERROR', { message: error.message });
+    return res.status(401).json({ message: 'Authentication failed' });
   }
 };
 
