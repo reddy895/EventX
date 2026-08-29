@@ -1,0 +1,12 @@
+node_modules
+.env
+*.log
+dist
+build
+.DS_Store
+*.db
+*.db-journal
+dev.db
+dev.db-journal
+.system_generated
+.agents

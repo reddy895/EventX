@@ -1,0 +1,32 @@
+{
+  "name": "smart-event-platform",
+  "version": "1.0.0",
+  "description": "Unified, Real-Time Smart Event Management Platform with Registration, Check-in, Team Formation, Broadcasts, Judging & Analytics",
+  "scripts": {
+    "dev": "concurrently -n \"BACKEND,FRONTEND\" -c \"blue,teal\" \"npm run dev:backend\" \"npm run dev:frontend\"",
+    "dev:backend": "cd backend && npm run dev",
+    "dev:frontend": "cd frontend && npm run dev",
+    "install:all": "npm install && cd backend && npm install && cd ../frontend && npm install",
+    "seed": "cd backend && npm run seed",
+    "prisma:generate": "cd backend && npx prisma generate",
+    "prisma:push": "cd backend && npx prisma db push",
+    "build": "cd frontend && npm run build",
+    "test": "cd backend && npm test",
+    "start": "cd backend && npm start"
+  },
+  "keywords": [
+    "event-management",
+    "hackathon",
+    "real-time",
+    "websockets",
+    "qr-code-checkin",
+    "team-matching",
+    "judging-rubric",
+    "analytics"
+  ],
+  "author": "PromptX Team",
+  "license": "MIT",
+  "devDependencies": {
+    "concurrently": "^8.2.2"
+  }
+}

@@ -1,0 +1,117 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  /* EVENTX Approved Peach & Coral Design Tokens */
+  --background: #FFF9F6;
+  --surface: #FFFFFF;
+  --surface-soft: #FFF1EA;
+
+  --peach: #FFD6C2;
+  --peach-accent: #FFB199;
+  --coral: #FF8F7A;
+  --coral-accent: #F26B4F;
+  --coral-dark: #E85337;
+
+  --text-primary: #171717;
+  --text-secondary: #64748B;
+  --text-muted: #94A3B8;
+
+  --border: #F1E3DD;
+  --border-focus: #FFB199;
+
+  --success: #10B981;
+  --warning: #F59E0B;
+  --critical: #EF4444;
+
+  --gradient-hero: linear-gradient(135deg, #FFF1EA 0%, #FFD6C2 45%, #FFB199 100%);
+  --gradient-primary: linear-gradient(135deg, #FFD6C2 0%, #FF8F7A 100%);
+  --gradient-btn: linear-gradient(135deg, #FF9580 0%, #F26B4F 100%);
+  --gradient-nav: linear-gradient(135deg, #FFF1EA 0%, #FFE2D4 100%);
+}
+
+body {
+  font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  background-color: var(--background);
+  color: var(--text-primary);
+  overflow-x: hidden;
+  letter-spacing: -0.01em;
+}
+
+/* Warm Peach Scrollbars */
+::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #EEDDD5;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #FFB199;
+}
+
+/* Design System Utilities */
+.app-card {
+  background-color: #FFFFFF;
+  border: 1px solid #F1E3DD;
+  border-radius: 0.875rem;
+  box-shadow: 0 2px 8px 0 rgba(242, 107, 79, 0.03);
+}
+
+.app-card-interactive {
+  background-color: #FFFFFF;
+  border: 1px solid #F1E3DD;
+  border-radius: 0.875rem;
+  box-shadow: 0 2px 8px 0 rgba(242, 107, 79, 0.03);
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.app-card-interactive:hover {
+  border-color: #FFB199;
+  transform: translateY(-2px);
+  box-shadow: 0 6px 20px -2px rgba(242, 107, 79, 0.08);
+}
+
+.btn-primary-gradient {
+  background: linear-gradient(135deg, #FF9580 0%, #F26B4F 100%);
+  color: #FFFFFF;
+  border: none;
+  font-weight: 700;
+  transition: all 0.2s ease-in-out;
+}
+.btn-primary-gradient:hover {
+  background: linear-gradient(135deg, #F58169 0%, #E05335 100%);
+  box-shadow: 0 4px 14px rgba(242, 107, 79, 0.30);
+  transform: translateY(-1px);
+}
+
+.badge-brand {
+  background-color: #FFF0EA;
+  color: #F26B4F;
+  border: 1px solid #FFD6C2;
+}
+
+.badge-peach {
+  background-color: #FFF1EA;
+  color: #F26B4F;
+  border: 1px solid #FFD6C2;
+}
+
+.badge-ops {
+  background-color: #FFF0EA;
+  color: #F26B4F;
+  border: 1px solid #FFD6C2;
+}
+
+.subtle-focus:focus {
+  outline: none;
+  border-color: #FF8F7A;
+  box-shadow: 0 0 0 2px rgba(255, 143, 122, 0.25);
+}

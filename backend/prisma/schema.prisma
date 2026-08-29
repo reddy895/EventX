@@ -1,0 +1,123 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id            String         @id @default(cuid())
+  email         String         @unique
+  password      String
+  name          String
+  role          String         @default("PARTICIPANT") // ADMIN, ORGANIZER, JUDGE, PARTICIPANT
+  skills        String         @default("[]") // JSON stringified array of skills
+  bio           String?
+  avatar        String?
+  registrations Registration[]
+  teams         TeamMember[]
+  scores        Score[]
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+}
+
+model Event {
+  id            String         @id @default(cuid())
+  name          String
+  description   String
+  startDate     DateTime
+  endDate       DateTime
+  venue         String
+  capacity      Int            @default(200)
+  status        String         @default("UPCOMING") // UPCOMING, ONGOING, COMPLETED, CANCELLED
+  category      String         @default("Hackathon")
+  bannerUrl     String?
+  registrations Registration[]
+  announcements Announcement[]
+  submissions   Submission[]
+  teams         Team[]
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+}
+
+model Registration {
+  id          String    @id @default(cuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  eventId     String
+  event       Event     @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  qrCode      String    @unique
+  checkedIn   Boolean   @default(false)
+  checkedInAt DateTime?
+  ticketType  String    @default("REGULAR") // EARLY_BIRD, REGULAR, VIP, SPONSOR
+  createdAt   DateTime  @default(now())
+}
+
+model Team {
+  id          String       @id @default(cuid())
+  name        String
+  description String?
+  eventId     String
+  event       Event        @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  maxMembers  Int          @default(4)
+  openRoles   String       @default("[]") // JSON array of desired roles (e.g. ["Frontend", "ML Engineer"])
+  tags        String       @default("[]") // JSON array of tech tags
+  members     TeamMember[]
+  submissions Submission[]
+  createdAt   DateTime     @default(now())
+}
+
+model TeamMember {
+  id       String   @id @default(cuid())
+  teamId   String
+  team     Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  userId   String
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role     String   @default("member") // leader, member
+  joinedAt DateTime @default(now())
+}
+
+model Submission {
+  id            String   @id @default(cuid())
+  teamId        String
+  team          Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  eventId       String
+  event         Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  title         String
+  description   String
+  projectUrl    String?
+  repositoryUrl String?
+  demoVideoUrl  String?
+  category      String   @default("General")
+  scores        Score[]
+  createdAt     DateTime @default(now())
+}
+
+model Score {
+  id           String     @id @default(cuid())
+  submissionId String
+  submission   Submission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  judgeId      String
+  judge        User       @relation(fields: [judgeId], references: [id], onDelete: Cascade)
+  criteria     String     @default("{}") // JSON string of 5 criteria scores
+  total        Float      @default(0.0)
+  feedback     String?
+  strengths    String?
+  improvements String?
+  isAnonymous  Boolean    @default(false)
+  createdAt    DateTime   @default(now())
+}
+
+model Announcement {
+  id          String   @id @default(cuid())
+  eventId     String
+  event       Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  title       String   @default("Announcement")
+  message     String
+  priority    String   @default("MEDIUM") // LOW, MEDIUM, HIGH, URGENT
+  sender      String   @default("Event Organizer")
+  scheduledAt DateTime @default(now())
+  createdAt   DateTime @default(now())
+}
