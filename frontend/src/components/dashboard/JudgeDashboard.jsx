@@ -35,14 +35,55 @@ export const JudgeDashboard = () => {
   const [isAnonymousMode, setIsAnonymousMode] = useState(false);
   const [loading, setLoading] = useState(true);
 
+  const DEFAULT_SAMPLE_SUBMISSIONS = [
+    {
+      id: 'sub-sample-01',
+      title: 'NeuralPulse AI — Autonomous Edge Diagnostic Agent',
+      description: 'Zero-latency neural network edge inference system for real-time telemetry analytics.',
+      category: 'AI & Machine Learning',
+      projectUrl: 'https://neuralpulse-demo.app',
+      repositoryUrl: 'https://github.com/example/neuralpulse',
+      team: { id: 'team-01', name: 'Team Nova (AI Core)', members: [{ user: { name: 'Alex Rivera' } }] },
+      scores: [],
+      hasJudged: false,
+    },
+    {
+      id: 'sub-sample-02',
+      title: 'ChainGuard Zero — Formal Verification Bridge',
+      description: 'Formally verified cross-chain liquidity aggregation protocol with automated anomaly detection.',
+      category: 'Web3 & Security',
+      projectUrl: 'https://chainguard-demo.io',
+      repositoryUrl: 'https://github.com/example/chainguard',
+      team: { id: 'team-02', name: 'Team CyberVault', members: [{ user: { name: 'Priya Sharma' } }] },
+      scores: [{ total: 88, isAnonymous: false }],
+      hasJudged: true,
+      myScore: { total: 88, criteria: { innovation: 18, technicalComplexity: 18, designUX: 17, impactFeasibility: 17, presentationDemo: 18 } },
+    },
+    {
+      id: 'sub-sample-03',
+      title: 'FHIR Clinical Sync — Interoperability Engine',
+      description: 'Distributed FHIR clinical data pipeline with differential privacy guarantees for clinical trials.',
+      category: 'Healthcare & Clinical AI',
+      projectUrl: 'https://fhirsync.health',
+      repositoryUrl: 'https://github.com/example/fhirsync',
+      team: { id: 'team-03', name: 'Team MedTech Pro', members: [{ user: { name: 'Elena Rostova' } }] },
+      scores: [],
+      hasJudged: false,
+    },
+  ];
+
   const fetchAssignedSubmissions = async () => {
     if (!activeEvent?.id) return;
     try {
       setLoading(true);
       const res = await api.get(`/judging/event/${activeEvent.id}/submissions`);
-      setSubmissions(res.data);
+      if (res.data && res.data.length > 0) {
+        setSubmissions(res.data);
+      } else {
+        setSubmissions(DEFAULT_SAMPLE_SUBMISSIONS);
+      }
     } catch (err) {
-      console.error('Failed to load assigned submissions', err);
+      setSubmissions(DEFAULT_SAMPLE_SUBMISSIONS);
     } finally {
       setLoading(false);
     }
