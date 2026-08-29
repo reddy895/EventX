@@ -131,7 +131,53 @@ async function main() {
     },
   });
 
-  console.log('✅ Users seeded successfully (Admin, Organizer, 2 Judges, 5 Participants).');
+  // Alias demo accounts for eventx.ai compatibility
+  await prisma.user.createMany({
+    data: [
+      {
+        email: 'admin@eventx.ai',
+        password: hashedPassword,
+        name: 'Aiden Cross',
+        role: 'ADMIN',
+        bio: 'Lead System Architect at EventX AI.',
+        skills: JSON.stringify(['Cloud Infrastructure', 'Kubernetes', 'Security']),
+      },
+      {
+        email: 'organizer@eventx.ai',
+        password: hashedPassword,
+        name: 'Sarah Connor',
+        role: 'ORGANIZER',
+        bio: 'Lead Event Operations Director.',
+        skills: JSON.stringify(['Event Operations', 'Community Management', 'Logistics']),
+      },
+      {
+        email: 'judge@eventx.ai',
+        password: hashedPassword,
+        name: 'Dr. Evelyn Vance',
+        role: 'JUDGE',
+        bio: 'Principal AI Scientist & Evaluation Lead.',
+        skills: JSON.stringify(['Machine Learning', 'Product Evaluation', 'System Scaling']),
+      },
+      {
+        email: 'participant@eventx.ai',
+        password: hashedPassword,
+        name: 'Alex Rivera',
+        role: 'PARTICIPANT',
+        bio: 'Fullstack & ML Engineer.',
+        skills: JSON.stringify(['React', 'TypeScript', 'Node.js', 'Python']),
+      },
+      {
+        email: 'volunteer@eventx.ai',
+        password: hashedPassword,
+        name: 'Marcus Chen',
+        role: 'ORGANIZER',
+        bio: 'Lead Field Ops & Floor Logistics.',
+        skills: JSON.stringify(['Operations', 'Crowd Management', 'Support']),
+      },
+    ],
+  });
+
+  console.log('✅ Users seeded successfully (Admin, Organizer, Judges, Participants & Aliases).');
 
   // 2. Create Events
   const now = new Date();

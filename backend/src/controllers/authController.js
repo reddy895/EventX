@@ -99,9 +99,19 @@ exports.login = async (req, res) => {
     }
 
     const { email, password } = req.body;
+    const normalizedEmail = (email || '').toLowerCase().trim();
+
+    // Map common demo aliases
+    const DEMO_ALIASES = {
+      'alexdev@gmail.com': 'alex.dev@gmail.com',
+      'participant@smartevent.io': 'alex.dev@gmail.com',
+      'volunteer@smartevent.io': 'volunteer@eventx.ai',
+    };
+
+    const targetEmail = DEMO_ALIASES[normalizedEmail] || normalizedEmail;
 
     const user = await prisma.user.findUnique({
-      where: { email: email.toLowerCase() },
+      where: { email: targetEmail },
     });
 
     if (!user) {
